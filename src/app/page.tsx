@@ -1,69 +1,108 @@
-import Image from "next/image";
+"use client";
+
+import dynamic from "next/dynamic";
+import { useEffect, useState } from "react";
+import { SearchBar } from "@/components/SearchBar";
+import { CurrentWeather } from "@/components/CurrentWeather";
+import { ForecastList } from "@/components/ForecastList";
+import { StatusView } from "@/components/StatusView";
+import { WeatherSkeleton } from "@/components/WeatherSkeleton";
+import { useWeather } from "@/hooks/useWeather";
+import { reverseGeocode } from "@/lib/api/geocoding";
+import { formatPlaceName } from "@/lib/utils/weather";
+import type { GeoPlace } from "@/types/weather";
+
+// 只在客戶端渲染（ssr: false），避免「已安裝與否」等瀏覽器環境資訊造成 hydration 不一致
+const InstallHint = dynamic(
+  () => import("@/components/InstallHint").then((m) => m.InstallHint),
+  { ssr: false },
+);
+
+// null 表示定位請求仍在進行中；失敗（拒絕授權/不支援/逾時）不阻塞，改由搜尋
+type LocationResult = "done" | "unavailable" | null;
 
 export default function Home() {
+  const [place, setPlace] = useState<GeoPlace | null>(null);
+  const [locationResult, setLocationResult] = useState<LocationResult>(null);
+  const weather = useWeather(place);
+
+  // 進入頁面時嘗試以瀏覽器定位當地天氣；狀態只在非同步回呼中更新
+  useEffect(() => {
+    if (!("geolocation" in navigator)) {
+      Promise.resolve().then(() => setLocationResult("unavailable"));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        const { latitude, longitude } = position.coords;
+        const geo = await reverseGeocode(latitude, longitude);
+        setPlace({
+          id: 0,
+          name: geo?.name ?? "目前位置",
+          country: geo?.country ?? "",
+          latitude,
+          longitude,
+        });
+        setLocationResult("done");
+      },
+      () => setLocationResult("unavailable"),
+      { timeout: 10_000 },
+    );
+  }, []);
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-4 py-10">
+      <header className="text-center">
+        <h1 className="text-3xl font-bold text-slate-800">🌦️ 天氣預報</h1>
+        <p className="mt-1 text-sm text-slate-500">
+          搜尋地點，查看目前天氣與未來 7 天預報
+        </p>
+      </header>
+
+      <SearchBar onSelect={setPlace} />
+
+      <InstallHint />
+
+      {locationResult === null && !place && (
+        <p className="text-center text-sm text-slate-500">
+          📍 正在取得您的位置…
+        </p>
+      )}
+
+      {weather.isPending && place ? (
+        <WeatherSkeleton />
+      ) : weather.isError ? (
+        <StatusView
+          title="天氣資料取得失敗"
+          description={
+            weather.error instanceof Error
+              ? weather.error.message
+              : "發生未知錯誤"
+          }
+          onRetry={() => weather.refetch()}
         />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+      ) : weather.data ? (
+        <div className="flex flex-col gap-6">
+          <CurrentWeather
+            data={weather.data.current}
+            placeLabel={place ? formatPlaceName(place) : ""}
+          />
+          <ForecastList
+            daily={weather.data.daily}
+            timezone={weather.data.timezone}
+          />
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+      ) : (
+        <StatusView
+          icon="🗺️"
+          title="尚未選擇地點"
+          description={
+            locationResult === "unavailable"
+              ? "無法取得您的位置（可能被瀏覽器拒絕），請直接在上方搜尋城市或地點。"
+              : "請在上方搜尋城市，或允許瀏覽器定位以查看當地天氣。"
+          }
+        />
+      )}
+    </main>
   );
 }
