@@ -2,6 +2,10 @@
 
 天氣查詢應用：搜尋地點、查看目前天氣狀況與未來 7 天天氣預報，並妥善處理 Loading 與 Error 狀態。
 
+**🌐 線上 Demo**：https://weather-demo-48umqt4pz-pizza2025010.vercel.app/
+
+> 手機瀏覽器打開後可安裝到桌面（iOS：Safari 分享 → 加入主畫面；Android：Chrome 選單 → 安裝應用程式）。
+
 ## 技術棧
 
 - **Next.js 16**（App Router）+ **TypeScript** + **Tailwind CSS v4**
